@@ -1,0 +1,94 @@
+services:
+  backup-primary:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        XTRABACKUP_PACKAGE: percona-xtrabackup-80
+    image: tamilwiki/percona-backup-restore:80.0
+    networks:
+      - db-servers
+      - s3-servers
+    volumes:
+      - primary_db_data:/var/lib/mysql
+      - ./backup/primary:/backup
+      - ./scripts:/scripts
+    environment:
+      PYTHONUNBUFFERED: "${PYTHONUNBUFFERED}"
+      CRON_SCHEDULE: "${PRIMARY_CRON_SCHEDULE}"
+      INCREMENTAL: "${PRIMARY_INCREMENTAL}"
+      COMPRESS_THREADS: ${COMPRESS_THREADS}
+      RETENTION_VERSIONS: ${PRIMARY_RETENTION_VERSIONS}
+      FULL_BACKUP_INTERVAL: ${PRIMARY_FULL_BACKUP_INTERVAL}
+      INCREMENTAL_BACKUP_INTERVAL: ${PRIMARY_INCREMENTAL_BACKUP_INTERVAL}
+      BACKUP_DIR: "${BACKUP_DIR}"
+      MYSQL_HOST: "${PRIMARY_MYSQL_HOST}"
+      MYSQL_USER: "${MYSQL_USER}"
+      MYSQL_PASSWORD_FILE: "${PRIMARY_MYSQL_PASSWORD_FILE}"
+      # S3 Remote Storage Configurations
+      S3_BUCKET: "${S3_BUCKET}"
+      S3_ACCESS_KEY: "${S3_ACCESS_KEY}"
+      S3_SECRET_KEY: "${S3_SECRET_KEY}"
+      S3_ENDPOINT_URL: "${S3_ENDPOINT_URL}"
+      S3_REGION: "${S3_REGION}"
+      S3_CONCURRENCY: ${PRIMARY_S3_CONCURRENCY}
+    secrets:
+      - db_root_primary_password
+    restart: always
+
+  backup-external:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        XTRABACKUP_PACKAGE: percona-xtrabackup-84
+    image: tamilwiki/percona-backup-restore:84.0
+    profiles:
+      - manual
+    networks:
+      - db-servers
+      - s3-servers
+    volumes:
+      - external_db_data:/var/lib/mysql
+      - ./backup/external:/backup
+      - ./scripts:/scripts
+    environment:
+      PYTHONUNBUFFERED: "${PYTHONUNBUFFERED}"
+      CRON_SCHEDULE: "${EXTERNAL_CRON_SCHEDULE}"
+      INCREMENTAL: "${EXTERNAL_INCREMENTAL}"
+      ONE_SHOT: "${EXTERNAL_ONE_SHOT}"
+      COMPRESS_THREADS: ${COMPRESS_THREADS}
+      BACKUP_DIR: "${BACKUP_DIR}"
+      MYSQL_HOST: "${EXTERNAL_MYSQL_HOST}"
+      MYSQL_USER: "${MYSQL_USER}"
+      MYSQL_PASSWORD_FILE: "${EXTERNAL_MYSQL_PASSWORD_FILE}"
+      # S3 Remote Storage Configurations
+      S3_BUCKET: "${S3_BUCKET}"
+      S3_ACCESS_KEY: "${S3_ACCESS_KEY}"
+      S3_SECRET_KEY: "${S3_SECRET_KEY}"
+      S3_ENDPOINT_URL: "${S3_ENDPOINT_URL}"
+      S3_REGION: "${S3_REGION}"
+    secrets:
+      - db_root_external_password
+
+networks:
+  db-servers:
+    external: true
+    name: db-servers
+  s3-servers:
+    external: true
+    name: s3-servers
+
+volumes:
+  primary_db_data:
+    external: true
+    name: database_mysqldb-data
+  external_db_data:
+    external: true
+    name: database_prod-external-revision-data
+
+secrets:
+  db_root_primary_password:
+    file: ./db_root_primary_secret
+  db_root_external_password:
+    file: ./db_root_external_secret
